@@ -296,19 +296,21 @@ function drawMap(all){
   for (const {p, when, c} of all){
     const color = !c ? '#888' : ['#2e7d4f','#e08a00','#c0261c'][c.level];
     const tip = el('div', null, fmt(when, p.fc.timezone) + (c ? ' · ' + Math.round(c.temp) + '°F · ' + (c.tags.map(t=>t.text).join(', ') || 'clear') : ''));
+    if (p.place) tip.prepend(el('strong', null, p.place), el('br'));
     L.circleMarker([p.lat,p.lon], {radius:7, color:'#fff', weight:2, fillColor:color, fillOpacity:1}).bindPopup(tip).addTo(layer);
   }
   map.invalidateSize();
   map.fitBounds(layer.getBounds(), {padding:[20,20]});
 }
-// label a handful of points with the nearest town
+// name the nearest town for every point, a few at a time
 async function places(pts){
-  const stride = Math.max(1, Math.ceil(pts.length/25));
-  for (let i = 0; i < pts.length; i += stride){
-    try {
-      const q = (await getJSON(ARC + 'reverseGeocode?f=json&location=' + pts[i].lon.toFixed(4) + ',' + pts[i].lat.toFixed(4))).address;
-      if (q) pts[i].place = [q.City || q.Subregion, q.RegionAbbr].filter(Boolean).join(', ');
-    } catch (e) { return; }
+  for (let i = 0; i < pts.length; i += 6){
+    await Promise.all(pts.slice(i, i+6).map(async p => {
+      try {
+        const q = (await getJSON(ARC + 'reverseGeocode?f=json&location=' + p.lon.toFixed(4) + ',' + p.lat.toFixed(4))).address;
+        if (q) p.place = [q.City || q.Subregion, q.RegionAbbr].filter(Boolean).join(', ');
+      } catch (e) {}
+    }));
   }
 }
 
