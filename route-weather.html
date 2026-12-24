@@ -36,7 +36,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--accent);padding:4px 0
 <body>
 <main>
 <h1>Route Weather</h1>
-<form id="form" class="card">
+<form id="form" class="card" autocomplete="off">
   <label for="route">Google Maps directions link, or one stop per line</label>
   <textarea id="route" rows="4" placeholder="Chicago, IL&#10;Omaha, NE&#10;Denver, CO"></textarea>
   <p class="hint">Use the long link (google.com/maps/dir/…). A short maps.app.goo.gl link can't be read here: open it in a browser and copy the full address, or type the stops.</p>
@@ -53,6 +53,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--accent);padding:4px 0
   </details>
   <button id="go">Check the weather</button>
 </form>
+<button id="last" type="button" hidden>Show last check</button>
 <div id="status" role="status"></div>
 <div id="summary"></div>
 <div id="map"></div>
@@ -321,7 +322,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify({trip, input
 
 $('form').onsubmit = async ev => {
   ev.preventDefault();
-  $('go').disabled = true;
+  $('go').disabled = true; $('last').hidden = true;
   try {
     const stops = parseInput($('route').value);
     status('Finding your stops…');
@@ -346,14 +347,19 @@ $('form').onsubmit = async ev => {
 };
 
 $('depart').value = local(Math.ceil(Date.now()/HOUR)*HOUR);
+// start blank; the last check is only loaded on request
 try {
   const s = JSON.parse(localStorage.getItem(KEY));
   if (s && s.trip){
-    trip = s.trip; $('route').value = s.input; $('depart').value = s.depart; $('every').value = s.every;
-    $('day').value = trip.day; $('rest').value = trip.rest;
-    trip.base = trip.base || Date.parse(s.depart);
-    show(trip.base);
-    status('Showing your last check. Tap the button for a fresh forecast.');
+    $('last').hidden = false;
+    $('last').onclick = () => {
+      trip = s.trip; $('route').value = s.input; $('depart').value = s.depart; $('every').value = s.every;
+      $('day').value = trip.day; $('rest').value = trip.rest;
+      trip.base = trip.base || Date.parse(s.depart);
+      show(trip.base);
+      $('last').hidden = true;
+      status('Showing your last check. Tap "Check the weather" for a fresh forecast.');
+    };
   }
 } catch (e) {}
 </script>
