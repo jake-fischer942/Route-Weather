@@ -30,6 +30,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--accent);padding:4px 0
 .tag.bad{background:var(--bad)}.tag.ok{background:var(--ok)}
 @media (prefers-color-scheme:dark){.tag{color:#10151b}}
 .dep{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;width:100%;background:none;border-width:0 0 1px;border-radius:0;color:var(--ink);margin:0;font-weight:400;text-align:left}
+.dep.sel{font-weight:700;box-shadow:inset 4px 0 0 var(--accent);padding-left:10px}
 </style>
 </head>
 <body>
@@ -245,23 +246,25 @@ const compass = d => ['N','NE','E','SE','S','SW','W','NW'][Math.round(d/45)%8];
 const rows = depart => trip.pts.map(p => { const when = arrival(depart, p.drive, trip.day, trip.rest); return {p, when, c:conditions(p, when)}; });
 
 function show(depart){
+  trip.selected = depart;
   const all = rows(depart), known = all.filter(r=>r.c);
   const bad = known.filter(r=>r.c.level===2).length, care = known.filter(r=>r.c.level===1).length;
   const last = all[all.length-1];
   const sum = el('div', 'card pt' + (bad ? ' bad' : care || known.length < all.length ? ' care' : ''));
   sum.append(el('strong', null, bad ? bad + ' hazardous point' + (bad>1?'s':'') + ', ' + care + ' to watch' : care ? care + ' point' + (care>1?'s':'') + ' to watch' : known.length ? 'No hazards forecast' : 'No forecast for these times'));
-  sum.append(el('div', 'meta', Math.round(last.p.miles) + ' miles. Arrive ' + fmt(last.when, last.p.fc.timezone) + '. Forecast pulled ' + fmt(trip.pulled) + '.'));
+  sum.append(el('div', 'meta', 'Leaving ' + fmt(depart) + '. ' + Math.round(last.p.miles) + ' miles. Arrive ' + fmt(last.when, last.p.fc.timezone) + '. Forecast pulled ' + fmt(trip.pulled) + '.'));
   if (known.length < all.length) sum.append(el('div', 'meta', (all.length-known.length) + ' points are beyond the forecast range.'));
   if (trip.alertFail) sum.append(el('div', 'meta', 'Weather Service alerts could not be loaded for ' + trip.alertFail + ' points.'));
 
   const deps = el('div', 'card');
   deps.append(el('strong', null, 'Other departure times'));
   for (const off of [-6,0,6,12,24]){
-    const t = depart + off*HOUR, r = rows(t), k = r.filter(x=>x.c);
-    const b = el('button', 'dep'); b.type = 'button';
-    b.append(el('span', null, (off ? (off>0?'+':'') + off + ' h: ' : 'Chosen: ') + fmt(t)),
+    const t = trip.base + off*HOUR, r = rows(t), k = r.filter(x=>x.c);
+    const b = el('button', t === depart ? 'dep sel' : 'dep'); b.type = 'button';
+    b.setAttribute('aria-pressed', t === depart);
+    b.append(el('span', null, (off ? (off>0?'+':'') + off + ' h: ' : 'Your time: ') + fmt(t)),
       el('span', null, k.length < r.length ? 'incomplete forecast' : k.filter(x=>x.c.level===2).length + ' hazard, ' + k.filter(x=>x.c.level===1).length + ' watch'));
-    b.onclick = () => { $('depart').value = local(t); show(t); };
+    b.onclick = () => show(t);
     deps.append(b);
   }
   $('summary').replaceChildren(sum, deps);
@@ -285,7 +288,7 @@ function drawMap(all){
   $('map').style.display = 'block';
   if (!map){
     map = L.map('map');
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', {attribution:'© OpenStreetMap contributors © CARTO'}).addTo(map);
+    L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}', {maxZoom:16, attribution:'Map: USGS The National Map'}).addTo(map);
   }
   if (layer) layer.remove();
   layer = L.featureGroup().addTo(map);
@@ -331,10 +334,10 @@ $('form').onsubmit = async ev => {
     const alertFail = await alerts(pts);
     trip = {pts, alertFail, pulled:Date.now(), day:+$('day').value, rest:+$('rest').value,
       line:r.geometry.coordinates.map(c=>[c[1],c[0]])};
-    const depart = Date.parse($('depart').value);
-    show(depart); status(''); save();
+    trip.base = Date.parse($('depart').value);
+    show(trip.base); status(''); save();
     await places(pts);
-    show(Date.parse($('depart').value)); save();
+    show(trip.selected); save();
   } catch (e) {
     status(e.message + (trip ? ' The results below are from the last successful check.' : ''), true);
   } finally { $('go').disabled = false; }
@@ -346,7 +349,8 @@ try {
   if (s && s.trip){
     trip = s.trip; $('route').value = s.input; $('depart').value = s.depart; $('every').value = s.every;
     $('day').value = trip.day; $('rest').value = trip.rest;
-    show(Date.parse(s.depart));
+    trip.base = trip.base || Date.parse(s.depart);
+    show(trip.base);
     status('Showing your last check. Tap the button for a fresh forecast.');
   }
 } catch (e) {}
